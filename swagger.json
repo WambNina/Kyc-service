@@ -1,0 +1,299 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "KYC Service API",
+    "description": "Know Your Customer (KYC) Service for identity verification and document management. Supports U.S. persons (TIN) and non-U.S. persons (Passport, Alien ID, Government ID).",
+    "version": "1.0.0",
+    "contact": {
+      "name": "API Support",
+      "email": "support@example.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3005/api/v1",
+      "description": "Local development server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "KYC Submissions",
+      "description": "Customer identity submission operations"
+    },
+    {
+      "name": "Documents",
+      "description": "Document upload and download operations"
+    }
+  ],
+  "paths": {
+    "/submissions": {
+      "get": {
+        "tags": ["KYC Submissions"],
+        "summary": "Get all KYC submissions",
+        "description": "Retrieve all customer KYC submissions with pagination",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": { "type": "integer", "default": 10 },
+            "description": "Number of records to return"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": { "type": "integer", "default": 0 },
+            "description": "Number of records to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of customers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "count": { "type": "integer" },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Customer" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["KYC Submissions"],
+        "summary": "Create new KYC submission",
+        "description": "Submit customer identity information. U.S. persons must provide TIN. Non-U.S. persons must provide Passport, Alien ID, or Government ID.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CustomerInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Customer created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Customer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Validation error" },
+          "409": { "description": "Duplicate ID number" }
+        }
+      }
+    },
+    "/submissions/{id}": {
+      "get": {
+        "tags": ["KYC Submissions"],
+        "summary": "Get customer by ID",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Customer found" },
+          "404": { "description": "Customer not found" }
+        }
+      },
+      "delete": {
+        "tags": ["KYC Submissions"],
+        "summary": "Delete customer and all documents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Deleted successfully" },
+          "404": { "description": "Customer not found" }
+        }
+      }
+    },
+    "/submissions/{id}/status": {
+      "patch": {
+        "tags": ["KYC Submissions"],
+        "summary": "Update customer verification status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": ["PENDING", "VERIFIED", "REJECTED"]
+                  }
+                },
+                "required": ["status"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Status updated" },
+          "400": { "description": "Invalid status" },
+          "404": { "description": "Customer not found" }
+        }
+      }
+    },
+    "/submissions/{customer_id}/documents": {
+      "post": {
+        "tags": ["Documents"],
+        "summary": "Upload customer documents",
+        "description": "Upload ID cards, passports, photos, or other verification documents. Supports multiple file upload (max 5 files, 5MB each).",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "documents": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "description": "Document files (JPEG, PNG, PDF)"
+                  },
+                  "document_type": {
+                    "type": "string",
+                    "enum": ["ID_CARD_FRONT", "ID_CARD_BACK", "PASSPORT", "PHOTO", "PROOF_OF_ADDRESS", "OTHER"],
+                    "description": "Type of document being uploaded"
+                  }
+                },
+                "required": ["documents"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Documents uploaded successfully" },
+          "400": { "description": "No files uploaded or invalid type" },
+          "404": { "description": "Customer not found" }
+        }
+      }
+    },
+    "/submissions/{customer_id}/documents/{doc_id}/download": {
+      "get": {
+        "tags": ["Documents"],
+        "summary": "Download a document",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "doc_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "File download" },
+          "404": { "description": "Document not found" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Customer": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "full_name": { "type": "string", "example": "John Doe" },
+          "date_of_birth": { "type": "string", "format": "date", "example": "1990-01-15" },
+          "address": { "type": "string", "example": "123 Main Street, Apt 4B" },
+          "city": { "type": "string", "example": "New York" },
+          "state": { "type": "string", "example": "NY" },
+          "postal_code": { "type": "string", "example": "10001" },
+          "country": { "type": "string", "example": "United States" },
+          "id_type": { 
+            "type": "string", 
+            "enum": ["TIN", "PASSPORT", "ALIEN_ID", "GOVERNMENT_ID"],
+            "example": "TIN"
+          },
+          "id_number": { "type": "string", "example": "123-45-6789" },
+          "id_issuing_country": { "type": "string", "example": "United States" },
+          "is_us_person": { "type": "boolean", "example": true },
+          "email": { "type": "string", "format": "email" },
+          "phone": { "type": "string", "example": "+1-555-123-4567" },
+          "status": { 
+            "type": "string", 
+            "enum": ["PENDING", "VERIFIED", "REJECTED"],
+            "example": "PENDING"
+          },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "CustomerInput": {
+        "type": "object",
+        "required": ["full_name", "date_of_birth", "address", "city", "postal_code", "country", "id_type", "id_number"],
+        "properties": {
+          "full_name": { "type": "string", "example": "John Doe" },
+          "date_of_birth": { "type": "string", "format": "date", "example": "1990-01-15" },
+          "address": { "type": "string", "example": "123 Main Street, Apt 4B" },
+          "city": { "type": "string", "example": "New York" },
+          "state": { "type": "string", "example": "NY" },
+          "postal_code": { "type": "string", "example": "10001" },
+          "country": { "type": "string", "example": "United States" },
+          "id_type": { 
+            "type": "string", 
+            "enum": ["TIN", "PASSPORT", "ALIEN_ID", "GOVERNMENT_ID"],
+            "description": "TIN for U.S. persons; PASSPORT, ALIEN_ID, or GOVERNMENT_ID for non-U.S. persons"
+          },
+          "id_number": { "type": "string", "example": "123-45-6789" },
+          "id_issuing_country": { "type": "string", "example": "United States" },
+          "is_us_person": { "type": "boolean", "example": true, "description": "Set to true for U.S. persons (requires TIN)" },
+          "email": { "type": "string", "format": "email" },
+          "phone": { "type": "string", "example": "+1-555-123-4567" }
+        }
+      }
+    }
+  }
+}
